@@ -88,7 +88,7 @@ export function RequestActions({
   if (mode === "countering") {
     const totalMinutes = slots.length * duration * weeks;
     return (
-      <div className="w-full space-y-3 rounded-xl surface-muted p-4">
+      <div className="w-full space-y-3 rounded-xl surface-muted p-4 sm:basis-full">
         <p className="text-sm font-semibold">다른 시간을 제안합니다</p>
         {error ? <Alert tone="error">{error}</Alert> : null}
 

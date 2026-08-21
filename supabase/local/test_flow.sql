@@ -73,6 +73,11 @@ declare
 begin
   set local role postgres;
 
+  -- Start clean so the file can be run twice against the same database.
+  truncate auth.users cascade;
+  truncate payouts, payout_lessons, credit_ledger, payment_orders,
+           webrtc_signals, notifications restart identity cascade;
+
   -- =========================================================================
   -- 1. Sign-up creates the right shape of account
   -- =========================================================================

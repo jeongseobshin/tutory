@@ -13,6 +13,12 @@ import { StartLessonButton } from "@/components/booking/StartLessonButton";
 import { availableMinutes, formatMinutes } from "@/lib/domain";
 import { WEEKDAY_LABELS_KO, formatRelative, formatWeekdayTime, minuteLabel, utcSlotToLocal } from "@/lib/time";
 import { cn } from "@/lib/cn";
+import {
+  LESSON_TEACHER,
+  REQUEST_TEACHER,
+  unwrapTeacher,
+  type EmbeddedPerson,
+} from "@/lib/queries";
 
 export const metadata: Metadata = { title: "내 수업" };
 export const dynamic = "force-dynamic";
@@ -24,11 +30,6 @@ const TABS = [
 ] as const;
 
 type TabKey = (typeof TABS)[number]["key"];
-
-interface TeacherLite {
-  full_name: string;
-  avatar_url: string | null;
-}
 
 export default async function LessonsPage({
   searchParams,
@@ -46,19 +47,19 @@ export default async function LessonsPage({
     await Promise.all([
     supabase
       .from("lessons")
-      .select("*, profiles!lessons_teacher_id_fkey(full_name, avatar_url)")
+      .select(`*, ${LESSON_TEACHER}`)
       .eq("student_id", viewer.id)
       .in("status", ["scheduled", "live"])
       .order("starts_at", { ascending: true }),
     supabase
       .from("booking_requests")
-      .select("*, profiles!booking_requests_teacher_id_fkey(full_name, avatar_url)")
+      .select(`*, ${REQUEST_TEACHER}`)
       .eq("student_id", viewer.id)
       .order("created_at", { ascending: false })
       .limit(50),
     supabase
       .from("lessons")
-      .select("*, profiles!lessons_teacher_id_fkey(full_name, avatar_url)")
+      .select(`*, ${LESSON_TEACHER}`)
       .eq("student_id", viewer.id)
       .in("status", ["completed", "no_show", "canceled_by_student", "canceled_by_teacher"])
       .lt("starts_at", nowIso)
@@ -75,11 +76,10 @@ export default async function LessonsPage({
     : 0;
 
   // Grouped by teacher so a student can revisit everything one tutor covered.
-  const byTeacher = new Map<string, { teacher: TeacherLite; lessons: NonNullable<typeof past> }>();
+  const byTeacher = new Map<string, { teacher: EmbeddedPerson; lessons: NonNullable<typeof past> }>();
   for (const lesson of past ?? []) {
-    const teacher = lesson.profiles as unknown as TeacherLite | null;
     const entry = byTeacher.get(lesson.teacher_id) ?? {
-      teacher: teacher ?? { full_name: "선생님", avatar_url: null },
+      teacher: unwrapTeacher(lesson),
       lessons: [] as NonNullable<typeof past>,
     };
     entry.lessons.push(lesson);
@@ -129,18 +129,18 @@ export default async function LessonsPage({
         ) : (
           <div className="space-y-3">
             {(upcoming ?? []).map((lesson) => {
-              const teacher = lesson.profiles as unknown as TeacherLite | null;
+              const teacher = unwrapTeacher(lesson);
               return (
                 <Card key={lesson.id}>
                   <CardBody className="flex flex-col gap-4 sm:flex-row sm:items-center">
-                    <Avatar name={teacher?.full_name ?? "선생님"} src={teacher?.avatar_url} />
+                    <Avatar name={teacher.full_name} src={teacher.avatar_url} />
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <Link
                           href={`/teachers/${lesson.teacher_id}`}
                           className="font-semibold hover:underline"
                         >
-                          {teacher?.full_name ?? "선생님"}
+                          {teacher.full_name}
                         </Link>
                         <LessonStatusBadge status={lesson.status} />
                       </div>
@@ -183,19 +183,19 @@ export default async function LessonsPage({
         ) : (
           <div className="space-y-3">
             {(requests ?? []).map((request) => {
-              const teacher = request.profiles as unknown as TeacherLite | null;
+              const teacher = unwrapTeacher(request);
               const slots = (request.slots as { weekday: number; startMinute: number }[]) ?? [];
               return (
                 <Card key={request.id}>
                   <CardBody className="flex flex-col gap-4 sm:flex-row">
-                    <Avatar name={teacher?.full_name ?? "선생님"} src={teacher?.avatar_url} />
+                    <Avatar name={teacher.full_name} src={teacher.avatar_url} />
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <Link
                           href={`/teachers/${request.teacher_id}`}
                           className="font-semibold hover:underline"
                         >
-                          {teacher?.full_name ?? "선생님"}
+                          {teacher.full_name}
                         </Link>
                         <RequestStatusBadge status={request.status} />
                       </div>

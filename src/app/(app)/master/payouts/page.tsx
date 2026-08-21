@@ -5,6 +5,7 @@ import { Avatar, Badge, Card, CardBody, CardHeader, EmptyState, Stat } from "@/c
 import { GeneratePayoutsForm, PayoutStatusButtons } from "@/components/master/PayoutControls";
 import { MINUTES_PER_HOUR, formatKrw } from "@/lib/domain";
 import { formatDate } from "@/lib/time";
+import { PAYOUT_TEACHER, unwrapTeacher } from "@/lib/queries";
 
 export const metadata: Metadata = { title: "정산 관리" };
 export const dynamic = "force-dynamic";
@@ -31,7 +32,7 @@ export default async function MasterPayoutsPage() {
     await Promise.all([
       supabase
         .from("payouts")
-        .select("*, profiles!payouts_teacher_id_fkey(full_name, avatar_url)")
+        .select(`*, ${PAYOUT_TEACHER}`)
         .order("period_start", { ascending: false })
         .order("amount_krw", { ascending: false }),
       supabase.from("payout_lessons").select("lesson_id"),
@@ -98,17 +99,14 @@ export default async function MasterPayoutsPage() {
         ) : (
           <div className="divide-y divide-[var(--border)]">
             {(payouts ?? []).map((payout) => {
-              const teacher = payout.profiles as unknown as {
-                full_name: string;
-                avatar_url: string | null;
-              } | null;
+              const teacher = unwrapTeacher(payout);
               const meta = PAYOUT_LABELS[payout.status];
               return (
                 <div key={payout.id} className="flex flex-wrap items-center gap-4 p-5">
-                  <Avatar name={teacher?.full_name ?? "선생님"} src={teacher?.avatar_url} size="sm" />
+                  <Avatar name={teacher.full_name} src={teacher.avatar_url} size="sm" />
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <p className="font-semibold">{teacher?.full_name ?? "선생님"}</p>
+                      <p className="font-semibold">{teacher.full_name}</p>
                       <Badge tone={meta.tone}>{meta.label}</Badge>
                     </div>
                     <p className="text-xs text-muted">

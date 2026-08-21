@@ -167,6 +167,55 @@ check(
 );
 
 // ---------------------------------------------------------------------------
+// 5b. Every embedded select names a foreign key that actually points there
+// ---------------------------------------------------------------------------
+// `lessons.teacher_id` references `teacher_profiles`, not `profiles`, so
+// `profiles!lessons_teacher_id_fkey(...)` is not a relationship PostgREST can
+// resolve — it returns an error, which reads in the UI as "no data". Checking
+// the hints against the generated relationship metadata catches that statically.
+{
+  const types = read(join(ROOT, "src/lib/supabase/database.types.ts"));
+  const foreignKeys = new Map<string, { owner: string; references: string }>();
+  let currentTable = "";
+  let pendingKey = "";
+  for (const line of types.split("\n")) {
+    const table = /^ {6}(\w+): \{$/.exec(line);
+    if (table) currentTable = table[1]!;
+    const key = /foreignKeyName: "(\w+)"/.exec(line);
+    if (key) pendingKey = key[1]!;
+    const ref = /referencedRelation: "(\w+)"/.exec(line);
+    if (ref && pendingKey) {
+      foreignKeys.set(pendingKey, { owner: currentTable, references: ref[1]! });
+      pendingKey = "";
+    }
+  }
+
+  const badEmbeds: string[] = [];
+  for (const file of sourceFiles) {
+    const source = read(file);
+    const pattern = /(\w+)!(\w+_fkey)\(/g;
+    let match: RegExpExecArray | null;
+    while ((match = pattern.exec(source)) !== null) {
+      const [, target, fk] = match;
+      const relationship = foreignKeys.get(fk!);
+      const line = source.slice(0, match.index).split("\n").length;
+      if (!relationship) {
+        badEmbeds.push(`${rel(file)}:${line} 알 수 없는 외래키 ${fk}`);
+      } else if (relationship.references !== target && relationship.owner !== target) {
+        badEmbeds.push(
+          `${rel(file)}:${line} ${fk}는 ${relationship.references}를 가리키는데 ${target}로 조인함`,
+        );
+      }
+    }
+  }
+  check(
+    badEmbeds.length === 0 && foreignKeys.size > 0,
+    `임베드 조인 ${foreignKeys.size}개 외래키 기준으로 모두 유효하다`,
+    badEmbeds.join("; "),
+  );
+}
+
+// ---------------------------------------------------------------------------
 // 6. No debug output left behind
 // ---------------------------------------------------------------------------
 const debugLines: string[] = [];

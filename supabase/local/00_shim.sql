@@ -18,9 +18,24 @@ create table if not exists auth.users (
   created_at timestamptz not null default now()
 );
 
+-- Real Supabase exposes the whole claim set as `request.jwt.claims`; PostgREST
+-- 12 sets that too, while older tooling uses the flattened `request.jwt.claim.*`
+-- keys. Accept either so the same schema works under both.
 create or replace function auth.uid() returns uuid
-language sql stable as $$
-  select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid;
+language plpgsql stable as $$
+declare
+  v_sub text;
+begin
+  v_sub := nullif(current_setting('request.jwt.claim.sub', true), '');
+  if v_sub is null then
+    begin
+      v_sub := nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'sub';
+    exception when others then
+      v_sub := null;
+    end;
+  end if;
+  return nullif(v_sub, '')::uuid;
+end;
 $$;
 
 create table if not exists storage.buckets (

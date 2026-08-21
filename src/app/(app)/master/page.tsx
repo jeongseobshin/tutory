@@ -6,6 +6,7 @@ import { Card, CardBody, CardHeader, Stat } from "@/components/ui";
 import { LessonStatusBadge } from "@/components/lessons/StatusBadge";
 import { MINUTES_PER_HOUR, formatKrw, minutesToKrw, payoutKrw } from "@/lib/domain";
 import { formatWeekdayTime } from "@/lib/time";
+import { LESSON_TEACHER, unwrapTeacher } from "@/lib/queries";
 
 export const metadata: Metadata = { title: "관리자 대시보드" };
 export const dynamic = "force-dynamic";
@@ -37,7 +38,7 @@ export default async function MasterDashboard() {
     supabase.from("payment_orders").select("amount_krw").eq("status", "paid"),
     supabase
       .from("lessons")
-      .select("*, profiles!lessons_teacher_id_fkey(full_name)")
+      .select(`*, ${LESSON_TEACHER}`)
       .in("status", ["scheduled", "live"])
       .gte("starts_at", now.toISOString())
       .order("starts_at", { ascending: true })
@@ -130,11 +131,11 @@ export default async function MasterDashboard() {
               <p className="text-sm text-muted">예정된 수업이 없습니다.</p>
             ) : (
               (upcoming ?? []).map((lesson) => {
-                const teacher = lesson.profiles as unknown as { full_name: string } | null;
+                const teacher = unwrapTeacher(lesson);
                 return (
                   <div key={lesson.id} className="flex items-center justify-between gap-3 text-sm">
                     <div className="min-w-0">
-                      <p className="truncate font-medium">{teacher?.full_name ?? "선생님"}</p>
+                      <p className="truncate font-medium">{teacher.full_name}</p>
                       <p className="text-xs text-muted">
                         {formatWeekdayTime(lesson.starts_at, zone)} · {lesson.duration_minutes}분
                       </p>

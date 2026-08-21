@@ -82,9 +82,11 @@ export default async function TeacherRequestsPage() {
             const lessonCount = slots.length * request.weeks;
             return (
               <Card key={request.id}>
-                <CardBody className="flex flex-col gap-4 sm:flex-row">
+                {/* Wrapping matters: the counter-offer form takes a full row of
+                    its own rather than squeezing the request details. */}
+                <CardBody className="flex flex-col gap-4 sm:flex-row sm:flex-wrap">
                   <Avatar name={student?.full_name ?? "학생"} src={student?.avatar_url} size="lg" />
-                  <div className="min-w-0 flex-1">
+                  <div className="min-w-0 flex-1 basis-64">
                     <div className="flex flex-wrap items-center gap-2">
                       <p className="font-semibold">{student?.full_name ?? "학생"}</p>
                       <RequestStatusBadge status={request.status} />
