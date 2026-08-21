@@ -16,6 +16,8 @@ export interface CallState {
   sharingScreen: boolean;
   remoteMicOn: boolean;
   remoteCameraOn: boolean;
+  /** False when signals are being polled because the websocket is unavailable. */
+  realtimeSignalling: boolean;
 }
 
 export interface UseCallOptions {
@@ -40,6 +42,7 @@ const INITIAL: CallState = {
   sharingScreen: false,
   remoteMicOn: true,
   remoteCameraOn: true,
+  realtimeSignalling: true,
 };
 
 export function useCall({ lessonId, selfId, peerId, polite, enabled }: UseCallOptions) {
@@ -84,6 +87,17 @@ export function useCall({ lessonId, selfId, peerId, polite, enabled }: UseCallOp
 
     async function start() {
       patch({ phase: "requesting_media", error: null });
+
+      // getUserMedia only exists in a secure context. Saying so beats a
+      // TypeError when the app is served over plain HTTP.
+      if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
+        patch({
+          phase: "failed",
+          error:
+            "이 브라우저에서는 카메라·마이크를 사용할 수 없습니다. HTTPS 주소로 접속했는지 확인해 주세요.",
+        });
+        return;
+      }
 
       let stream: MediaStream;
       try {
@@ -138,6 +152,8 @@ export function useCall({ lessonId, selfId, peerId, polite, enabled }: UseCallOp
         switch (pc.connectionState) {
           case "connected":
             patch({ phase: "connected", error: null });
+            // Signalling goes quiet once connected; slow the sweep down.
+            signaling.relax(handleSignal);
             break;
           case "disconnected":
             patch({ phase: "reconnecting" });
@@ -174,6 +190,7 @@ export function useCall({ lessonId, selfId, peerId, polite, enabled }: UseCallOp
 
       // Perfect negotiation: both sides may offer at once, and the polite peer
       // rolls back rather than both stalling in `have-local-offer`.
+      // Declared as a function so `onconnectionstatechange` above can name it.
       async function handleSignal(signal: Signal) {
         if (!pcRef.current) return;
         try {
@@ -207,6 +224,10 @@ export function useCall({ lessonId, selfId, peerId, polite, enabled }: UseCallOp
       try {
         patch({ phase: "connecting" });
         await signaling.connect(handleSignal);
+        if (!signaling.usingRealtime && !cancelled) {
+          // Worth knowing: the call still works, just with slower setup.
+          patch({ realtimeSignalling: false });
+        }
       } catch (e) {
         if (!cancelled) patch({ phase: "failed", error: (e as Error).message });
         return;

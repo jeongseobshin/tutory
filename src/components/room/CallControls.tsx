@@ -4,14 +4,16 @@ import { cn } from "@/lib/cn";
 
 function ControlButton({
   active,
-  danger,
+  // "toggle" is a plain on/off control; "mute" turns red when off, because a
+  // muted mic or a dark camera is something the user needs to notice.
+  kind = "toggle",
   label,
   icon,
   onClick,
   disabled,
 }: {
   active?: boolean;
-  danger?: boolean;
+  kind?: "toggle" | "mute";
   label: string;
   icon: string;
   onClick: () => void;
@@ -27,11 +29,11 @@ function ControlButton({
       className={cn(
         "flex h-12 w-12 items-center justify-center rounded-full text-lg transition-colors",
         "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white",
-        danger
-          ? "bg-red-600 text-white hover:bg-red-700"
-          : active
-            ? "bg-white/15 text-white hover:bg-white/25"
-            : "bg-red-500/20 text-red-300 hover:bg-red-500/30",
+        active
+          ? "bg-white/15 text-white hover:bg-white/25"
+          : kind === "mute"
+            ? "bg-red-500/25 text-red-200 hover:bg-red-500/35"
+            : "bg-white/5 text-white/60 hover:bg-white/15",
         disabled && "cursor-not-allowed opacity-50",
       )}
     >
@@ -69,12 +71,14 @@ export function CallControls({
     <div className="flex items-center justify-center gap-3">
       <ControlButton
         active={micOn}
+        kind="mute"
         label={micOn ? "마이크 끄기" : "마이크 켜기"}
         icon={micOn ? "🎙️" : "🔇"}
         onClick={onToggleMic}
       />
       <ControlButton
         active={cameraOn}
+        kind="mute"
         label={cameraOn ? "카메라 끄기" : "카메라 켜기"}
         icon={cameraOn ? "📹" : "🚫"}
         onClick={onToggleCamera}

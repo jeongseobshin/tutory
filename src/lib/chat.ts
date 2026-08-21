@@ -15,6 +15,14 @@ export type ChatMessage = Tables<"lesson_messages"> & {
 
 export const MAX_ATTACHMENT_BYTES = 50 * 1024 * 1024;
 
+/**
+ * Realtime carries messages within a second, but a lesson is live and a chat
+ * that silently stops updating is worse than a slow one — so the table is also
+ * swept, quickly while the websocket is down and slowly as a safety net.
+ */
+const POLL_WHEN_REALTIME_DOWN_MS = 2000;
+const POLL_SAFETY_NET_MS = 12000;
+
 export function kindForFile(file: File): Enums<"message_kind"> {
   if (file.type.startsWith("image/")) return "image";
   if (file.type.startsWith("video/")) return "video";
@@ -39,6 +47,23 @@ async function imageSize(file: File): Promise<{ width: number; height: number } 
   } catch {
     return null;
   }
+}
+
+/**
+ * Folds incoming rows into the list: replaces the optimistic copy of a message
+ * the sender just wrote, drops duplicates, and keeps the list in send order.
+ */
+function merge(previous: ChatMessage[], incoming: ChatMessage[]): ChatMessage[] {
+  let next = previous;
+  for (const row of incoming) {
+    next = next.filter(
+      (m) =>
+        m.id !== row.id &&
+        !(m.pending && m.body === row.body && m.sender_id === row.sender_id),
+    );
+    next = [...next, row];
+  }
+  return next.sort((a, b) => a.created_at.localeCompare(b.created_at));
 }
 
 export function useChat(lessonId: string, selfId: string) {
@@ -75,9 +100,11 @@ export function useChat(lessonId: string, selfId: string) {
     [signAttachment],
   );
 
-  // Initial load + realtime tail.
+  // Initial load + realtime tail, with a polling sweep behind it.
   useEffect(() => {
     let active = true;
+    let poll: ReturnType<typeof setInterval> | null = null;
+    let newestSeen = "";
 
     async function load() {
       const [{ data: rows, error: loadError }, { data: reactionRows }] = await Promise.all([
@@ -102,9 +129,27 @@ export function useChat(lessonId: string, selfId: string) {
         setLoading(false);
         return;
       }
-      setMessages(await hydrate(rows ?? []));
+      const hydrated = await hydrate(rows ?? []);
+      newestSeen = hydrated[hydrated.length - 1]?.created_at ?? newestSeen;
+      setMessages(hydrated);
       setReactions(reactionRows ?? []);
       setLoading(false);
+    }
+
+    /** Picks up anything the websocket did not deliver. */
+    async function sweep() {
+      if (!active) return;
+      const query = supabase
+        .from("lesson_messages")
+        .select("*")
+        .eq("lesson_id", lessonId)
+        .order("created_at", { ascending: true });
+      const { data } = newestSeen ? await query.gt("created_at", newestSeen) : await query;
+      if (!active || !data || data.length === 0) return;
+
+      const hydrated = await hydrate(data);
+      newestSeen = hydrated[hydrated.length - 1]?.created_at ?? newestSeen;
+      setMessages((prev) => merge(prev, hydrated));
     }
 
     void load();
@@ -121,14 +166,8 @@ export function useChat(lessonId: string, selfId: string) {
           }
           const row = payload.new as Tables<"lesson_messages">;
           const [hydrated] = await hydrate([row]);
-          setMessages((prev) => {
-            const withoutOptimistic = prev.filter(
-              (m) => m.id !== row.id && !(m.pending && m.body === row.body && m.sender_id === row.sender_id),
-            );
-            return [...withoutOptimistic, hydrated!].sort((a, b) =>
-              a.created_at.localeCompare(b.created_at),
-            );
-          });
+          newestSeen = row.created_at > newestSeen ? row.created_at : newestSeen;
+          setMessages((prev) => merge(prev, [hydrated!]));
         },
       )
       .on(
@@ -153,10 +192,18 @@ export function useChat(lessonId: string, selfId: string) {
           }
         },
       )
-      .subscribe();
+      .subscribe((status) => {
+        const live = status === "SUBSCRIBED";
+        if (poll) clearInterval(poll);
+        poll = setInterval(
+          () => void sweep(),
+          live ? POLL_SAFETY_NET_MS : POLL_WHEN_REALTIME_DOWN_MS,
+        );
+      });
 
     return () => {
       active = false;
+      if (poll) clearInterval(poll);
       void supabase.removeChannel(channel);
     };
   }, [lessonId, supabase, hydrate]);

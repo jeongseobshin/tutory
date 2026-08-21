@@ -35,6 +35,23 @@ function useElapsedSeconds(startedAtMs: number) {
   return Math.max(0, Math.floor((now - startedAtMs) / 1000));
 }
 
+/**
+ * Screen sharing is a browser capability, so it can only be decided in the
+ * browser. Node 18+ defines a global `navigator` without `mediaDevices`, so a
+ * bare `typeof navigator !== "undefined"` check throws during server render —
+ * and starting false keeps the first client paint matching the server's.
+ */
+function useCanShareScreen(): boolean {
+  const [canShare, setCanShare] = useState(false);
+  useEffect(() => {
+    setCanShare(
+      typeof navigator !== "undefined" &&
+        typeof navigator.mediaDevices?.getDisplayMedia === "function",
+    );
+  }, []);
+  return canShare;
+}
+
 function clock(seconds: number): string {
   const m = Math.floor(seconds / 60);
   const s = seconds % 60;
@@ -54,6 +71,7 @@ export function Classroom({
   const [panelOpen, setPanelOpen] = useState(true);
   const [ending, startEnding] = useTransition();
   const [endError, setEndError] = useState<string | null>(null);
+  const canShareScreen = useCanShareScreen();
 
   const startedAtMs = useMemo(() => {
     // Elapsed time runs from the scheduled start, or from now if we joined early,
@@ -187,7 +205,7 @@ export function Classroom({
           micOn={call.micOn}
           cameraOn={call.cameraOn}
           sharingScreen={call.sharingScreen}
-          canShareScreen={typeof navigator !== "undefined" && "getDisplayMedia" in navigator.mediaDevices}
+          canShareScreen={canShareScreen}
           onToggleMic={call.toggleMic}
           onToggleCamera={call.toggleCamera}
           onToggleScreen={() =>

@@ -7,6 +7,10 @@ import { addLiveFeedbackAction } from "@/app/actions/feedback";
 import { Button, Input, Spinner, Textarea } from "@/components/ui";
 import { cn } from "@/lib/cn";
 
+/** Same reasoning as the chat: a live lesson must not depend on a websocket. */
+const POLL_WHEN_REALTIME_DOWN_MS = 2000;
+const POLL_SAFETY_NET_MS = 12000;
+
 function stamp(seconds: number | null): string {
   if (seconds === null) return "";
   const m = Math.floor(seconds / 60);
@@ -41,16 +45,20 @@ export function FeedbackPanel({
 
   useEffect(() => {
     let active = true;
-    void supabase
-      .from("lesson_feedback")
-      .select("*")
-      .eq("lesson_id", lessonId)
-      .order("created_at", { ascending: true })
-      .then(({ data }) => {
-        if (!active) return;
-        setItems(data ?? []);
-        setLoading(false);
-      });
+    let poll: ReturnType<typeof setInterval> | null = null;
+
+    async function sweep(initial = false) {
+      const { data } = await supabase
+        .from("lesson_feedback")
+        .select("*")
+        .eq("lesson_id", lessonId)
+        .order("created_at", { ascending: true });
+      if (!active) return;
+      setItems(data ?? []);
+      if (initial) setLoading(false);
+    }
+
+    void sweep(true);
 
     const channel = supabase
       .channel(`feedback:${lessonId}`)
@@ -66,10 +74,18 @@ export function FeedbackPanel({
           setItems((prev) => [...prev.filter((f) => f.id !== row.id), row]);
         },
       )
-      .subscribe();
+      .subscribe((status) => {
+        const live = status === "SUBSCRIBED";
+        if (poll) clearInterval(poll);
+        poll = setInterval(
+          () => void sweep(),
+          live ? POLL_SAFETY_NET_MS : POLL_WHEN_REALTIME_DOWN_MS,
+        );
+      });
 
     return () => {
       active = false;
+      if (poll) clearInterval(poll);
       void supabase.removeChannel(channel);
     };
   }, [lessonId, supabase]);
