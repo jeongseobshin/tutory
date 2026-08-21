@@ -50,7 +50,8 @@ npm run dev
 2. `supabase/migrations/`의 SQL을 번호 순서대로 실행합니다
    (Supabase CLI를 쓴다면 `supabase db push`).
 3. Authentication → Providers에서 **Email**을 켭니다.
-4. Project Settings → API에서 URL과 키를 `.env.local`에 넣습니다.
+4. Project Settings → API에서 URL과 키를 `.env.local`에 넣습니다
+   (`SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`).
 5. (선택) SQL Editor에서 `supabase/seed.sql`을 실행하면 데모 데이터가 들어갑니다.
 6. (선택) Database → Extensions에서 `pg_cron`을 켜면 신청 만료·시그널 정리 작업이
    자동으로 돕니다. 켜지 않으면 `expire_booking_requests()`를 직접 호출해 주세요.
@@ -61,6 +62,38 @@ npm run dev
 ```sql
 update profiles set role = 'master' where id = (select id from auth.users where email = '내이메일');
 ```
+
+---
+
+## 배포
+
+설정은 **빌드 시점이 아니라 실행 시점에** 읽습니다. 그래서 이미지를 한 번 빌드해 두고
+스테이징과 프로덕션에 같은 것을 올릴 수 있고, TURN 서버를 나중에 붙일 때도 다시 빌드할
+필요가 없습니다.
+
+```bash
+npm run build:standalone     # .next/standalone — 서버 + 필요한 node_modules만
+
+SUPABASE_URL=https://your-project.supabase.co \
+SUPABASE_ANON_KEY=... \
+SUPABASE_SERVICE_ROLE_KEY=... \
+SITE_URL=https://tutory.example.com \
+node .next/standalone/server.js
+```
+
+동작 방식은 이렇습니다. Next.js는 `NEXT_PUBLIC_*` 값을 번들에 그대로 박아 넣기 때문에,
+그 방식으로는 빌드가 특정 프로젝트에 묶여 버립니다. 그래서 브라우저가 필요로 하는 값은
+서버가 실행 중에 읽어 `/tutory-env.js`로 내려주고, 브라우저 클라이언트가 그것을 읽습니다.
+이 라우트는 `no-store`라 설정을 바꾸면 즉시 반영됩니다.
+
+- 브라우저에 가는 값은 `PublicRuntimeConfig`에 정의된 6개뿐입니다 —
+  Supabase URL·anon 키, STUN·TURN 설정. 전부 페이지 소스에 있어도 되는 값입니다.
+- **서비스 롤 키는 여기에 절대 포함되지 않습니다.** 별도 함수로 읽고 서버에만 머뭅니다.
+  이 점은 단위 테스트와 정적 점검 양쪽에서 검증합니다.
+- `NEXT_PUBLIC_*` 이름도 fallback으로 계속 동작하므로 기존 `.env.local`은 그대로 씁니다.
+
+> 런타임 설정을 읽는 페이지는 프리렌더되면 안 됩니다(빌드 시점 값이 굳어버립니다).
+> `export const dynamic = "force-dynamic"`을 붙이는 규칙이고, 정적 점검이 이를 강제합니다.
 
 ---
 
@@ -75,7 +108,7 @@ update profiles set role = 'master' where id = (select id from auth.users where 
 
 - `mock.ts` — 기본값. 즉시 정산.
 - `toss.ts` — 토스페이먼츠 어댑터 (카드 · 계좌이체 · 네이버페이 · 카카오페이 · 토스페이).
-  코드는 완성되어 있고, `TOSS_SECRET_KEY`와 `NEXT_PUBLIC_TOSS_CLIENT_KEY`를 넣으면
+  코드는 완성되어 있고, `TOSS_SECRET_KEY`와 `TOSS_CLIENT_KEY`를 넣으면
   `isConfigured()`가 켜지면서 결제 수단이 활성화됩니다.
 
 가격은 **1시간 30,000원**, 최소 1시간, 1시간 단위입니다 (`src/lib/domain/constants.ts`).
@@ -92,7 +125,7 @@ update profiles set role = 'master' where id = (select id from auth.users where 
   생기지 않습니다.
 - 네트워크가 바뀌면 ICE restart로 복구를 시도합니다.
 - **TURN 릴레이를 넣는 것을 권합니다.** 없으면 대략 10~15%의 통화가 연결되지 않습니다.
-  `NEXT_PUBLIC_TURN_URL` 등을 설정하면 자동으로 쓰입니다. 앱은 연결이 불안정할 때
+  `TURN_URL` 등을 설정하면 자동으로 쓰입니다. 런타임에 읽으므로 다시 빌드할 필요는 없습니다. 앱은 연결이 불안정할 때
   이 사실을 사용자에게 알려 줍니다.
 
 규모가 커지면 SFU(LiveKit·Daily 등)로 바꾸는 것이 자연스러운 다음 단계입니다.
@@ -133,9 +166,9 @@ npm run verify:db   # 스키마 재생성 + 3자 시뮬레이션 (PostgreSQL 필
 
 | 무엇 | 어떻게 |
 |---|---|
-| 도메인 규칙 54건 | `npm run test` — 요금, 지갑, 스케줄 전개, 시간대 변환, 취소, 정산 |
+| 도메인 규칙 63건 | `npm run test` — 요금, 지갑, 스케줄 전개, 시간대 변환, 취소, 정산 |
 | 백엔드 전 구간 167건 | `npm run sim` — 실제 DB에 RLS를 통과하며 학생·선생님·관리자 시나리오 재생 |
-| 앱 계층 15건 | `npm run audit` — 라우트 가드, 서비스 롤 격리, 입력 검증, 임베드 조인 유효성 |
+| 앱 계층 20건 | `npm run audit` — 라우트 가드, 서비스 롤 격리, 입력 검증, 임베드 조인 유효성, 런타임 설정 안전성 |
 
 시뮬레이션은 로직을 다시 구현하지 않습니다. 서버 액션이 호출하는 것과 **같은 SQL 함수**를
 `authenticated` 역할로, `auth.uid()`를 흉내 내며 호출하므로 브라우저와 동일한 정책을

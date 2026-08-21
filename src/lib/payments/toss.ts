@@ -7,14 +7,25 @@ import {
   type PaymentProvider,
 } from "./types";
 
-const SECRET = process.env.TOSS_SECRET_KEY;
-const CLIENT = process.env.NEXT_PUBLIC_TOSS_CLIENT_KEY;
 const API = "https://api.tosspayments.com/v1";
 
+// Read when used, not when the module loads, and indexed so nothing is inlined
+// at build time — the same reason the Supabase config is resolved at runtime.
+// Both keys stay server-side; only the client key is handed to the browser, as
+// part of the checkout instruction, which is what it is for.
+function secretKey(): string | undefined {
+  return process.env.TOSS_SECRET_KEY;
+}
+
+function clientKey(): string | undefined {
+  return process.env.TOSS_CLIENT_KEY;
+}
+
 function authHeader(): string {
-  if (!SECRET) throw new ProviderNotConfiguredError("toss");
+  const secret = secretKey();
+  if (!secret) throw new ProviderNotConfiguredError("toss");
   // Toss uses HTTP Basic with the secret key as the username and an empty password.
-  return `Basic ${Buffer.from(`${SECRET}:`).toString("base64")}`;
+  return `Basic ${Buffer.from(`${secret}:`).toString("base64")}`;
 }
 
 /**
@@ -22,7 +33,7 @@ function authHeader(): string {
  * (네이버페이 / 카카오페이 / 토스페이) through one integration.
  *
  * The request/response shapes below follow Toss's v1 payments API. Nothing here
- * runs until TOSS_SECRET_KEY and NEXT_PUBLIC_TOSS_CLIENT_KEY are set, at which
+ * runs until TOSS_SECRET_KEY and TOSS_CLIENT_KEY are set, at which
  * point `isConfigured()` flips and the wallet UI offers it.
  */
 export const tossProvider: PaymentProvider = {
@@ -31,16 +42,17 @@ export const tossProvider: PaymentProvider = {
   supportedMethods: ["card", "bank_transfer", "naverpay", "kakaopay", "tosspay"],
 
   isConfigured() {
-    return Boolean(SECRET && CLIENT);
+    return Boolean(secretKey() && clientKey());
   },
 
   async createCheckout(request: CheckoutRequest): Promise<CheckoutInstruction> {
-    if (!CLIENT) throw new ProviderNotConfiguredError("toss");
+    const client = clientKey();
+    if (!client) throw new ProviderNotConfiguredError("toss");
     // Toss renders its own widget in the browser; the server only supplies params.
     return {
       type: "sdk",
       provider: "toss",
-      clientKey: CLIENT,
+      clientKey: client,
       params: {
         method: TOSS_METHOD[request.method] ?? "CARD",
         amount: { currency: "KRW", value: request.amountKrw },

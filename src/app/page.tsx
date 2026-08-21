@@ -4,6 +4,13 @@ import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { LinkButton } from "@/components/ui";
 import { PRICE_KRW_PER_HOUR, formatKrw } from "@/lib/domain";
 
+/**
+ * Reads the runtime config, so it must be rendered per request. Without this
+ * Next prerenders the "not configured" redirect at build time and every visit
+ * bounces to /setup no matter what the running server is configured with.
+ */
+export const dynamic = "force-dynamic";
+
 export default async function LandingPage() {
   if (!isSupabaseConfigured()) redirect("/setup");
 

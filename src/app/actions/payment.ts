@@ -5,6 +5,7 @@ import { z } from "zod";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
 import { fail, fromPostgrestError, ok, type ActionResult } from "@/lib/action-result";
 import { activeProvider, type CheckoutInstruction } from "@/lib/payments";
+import { siteUrl } from "@/lib/supabase/env";
 import {
   TOPUP_MAX_HOURS,
   TOPUP_MIN_HOURS,
@@ -74,7 +75,7 @@ export async function startTopupAction(
     .eq("id", user.id)
     .maybeSingle();
 
-  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
+  const origin = siteUrl();
 
   try {
     const instruction = await provider.createCheckout({
@@ -85,8 +86,8 @@ export async function startTopupAction(
       customerName: profile?.full_name ?? "학생",
       customerEmail: user.email ?? null,
       productName: `수업시간 ${parsed.data.hours}시간`,
-      successUrl: `${siteUrl}/wallet/complete?orderId=${order.id}`,
-      failUrl: `${siteUrl}/wallet?failed=${order.id}`,
+      successUrl: `${origin}/wallet/complete?orderId=${order.id}`,
+      failUrl: `${origin}/wallet?failed=${order.id}`,
     });
     return ok({ orderId: order.id, amountKrw: order.amount_krw, instruction });
   } catch (e) {

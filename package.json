@@ -18,7 +18,8 @@
     "db:types": "python3 scripts/gen-db-types.py > src/lib/supabase/database.types.ts",
     "audit": "tsx simulation/audit.ts",
     "verify:db": "npm run db:sim && npm run sim",
-    "db:sim": "./supabase/local/apply.sh tutory_sim"
+    "db:sim": "./supabase/local/apply.sh tutory_sim",
+    "build:standalone": "BUILD_STANDALONE=1 next build && cp -r public .next/standalone/public 2>/dev/null || true && cp -r .next/static .next/standalone/.next/static"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.4",

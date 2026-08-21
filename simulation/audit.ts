@@ -216,6 +216,81 @@ check(
 }
 
 // ---------------------------------------------------------------------------
+// 5c. Public config stays runtime-resolved, and carries nothing secret
+// ---------------------------------------------------------------------------
+// Next inlines NEXT_PUBLIC_* at build time, which would pin a compiled image to
+// one project. Keeping those reads inside env.ts — where they are only a
+// fallback — is what lets one image be deployed anywhere.
+{
+  const offenders: string[] = [];
+  for (const file of sourceFiles) {
+    if (/lib\/supabase\/env\.ts$/.test(file) || /\.test\.ts$/.test(file)) continue;
+    read(file)
+      .split("\n")
+      .forEach((line, index) => {
+        // Prose in a comment or a UI string is not a build-time read.
+        if (/process\.env\.NEXT_PUBLIC_/.test(line)) {
+          offenders.push(`${rel(file)}:${index + 1}`);
+        }
+      });
+  }
+  check(
+    offenders.length === 0,
+    "NEXT_PUBLIC_* 를 읽는 곳이 런타임 설정 모듈 하나뿐이다",
+    offenders.join(", "),
+  );
+
+  // Whatever ends up in the browser payload is public by definition.
+  const env = read(join(ROOT, "src/lib/supabase/env.ts"));
+  const shape = /export interface PublicRuntimeConfig \{([^}]*)\}/.exec(env)?.[1] ?? "";
+  const fields = [...shape.matchAll(/^\s*(\w+)\s*:/gm)].map((m) => m[1]!);
+  const secretish = fields.filter((f) => /secret|service|private|password/i.test(f));
+  check(
+    fields.length > 0 && secretish.length === 0,
+    `브라우저에 주입되는 설정 ${fields.length}개에 비밀 값이 없다`,
+    secretish.join(", "),
+  );
+
+  // The route must serialise the server's own config and nothing else, and must
+  // not be cached — a stale copy would outlive a configuration change.
+  const route = read(join(ROOT, "src/app/tutory-env.js/route.ts"));
+  check(
+    /serializePublicConfig\(\s*config\s*\)/.test(route) &&
+      /readPublicConfigFromEnv\(\)/.test(route) &&
+      /no-store/.test(route) &&
+      !/SERVICE_ROLE/.test(route),
+    "런타임 설정 라우트가 서버 설정만, 캐시 없이 내보낸다",
+  );
+
+  // The component must only reference that route, never carry a payload itself.
+  const script = read(join(ROOT, "src/components/PublicEnvScript.tsx"));
+  check(
+    /\/tutory-env\.js/.test(script) && !/__TUTORY_ENV__\s*=/.test(script),
+    "설정 스크립트 컴포넌트가 값을 직접 품지 않는다",
+  );
+}
+
+// ---------------------------------------------------------------------------
+// 5d. Pages reading runtime config are never prerendered
+// ---------------------------------------------------------------------------
+// A statically prerendered page freezes whatever the config was at build time.
+// That is how the landing page once became a permanent redirect to /setup.
+{
+  const CONFIG_READERS = /isSupabaseConfigured\(|publicConfig\(|readPublicConfigFromEnv\(|siteUrl\(/;
+  const stale = sourceFiles.filter((f) => {
+    if (!/src\/app\/.*\/?page\.tsx$/.test(f) && !/src\/app\/.*route\.ts$/.test(f)) return false;
+    const source = read(f);
+    if (!CONFIG_READERS.test(source)) return false;
+    return !/export const dynamic\s*=\s*["']force-dynamic["']/.test(source);
+  });
+  check(
+    stale.length === 0,
+    "런타임 설정을 읽는 페이지가 모두 요청 시 렌더링된다",
+    stale.map(rel).join(", "),
+  );
+}
+
+// ---------------------------------------------------------------------------
 // 6. No debug output left behind
 // ---------------------------------------------------------------------------
 const debugLines: string[] = [];

@@ -4,6 +4,8 @@ import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { redirect } from "next/navigation";
 
 export const metadata: Metadata = { title: "설정 필요" };
+// Reads the runtime config, so it must be rendered per request.
+export const dynamic = "force-dynamic";
 
 const STEPS = [
   ["Supabase 프로젝트를 만듭니다.", "supabase.com 에서 새 프로젝트를 생성하세요."],
@@ -13,7 +15,8 @@ const STEPS = [
   ],
   [
     ".env.local 을 채웁니다.",
-    ".env.example 을 복사해 NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY 를 입력하세요.",
+    ".env.example 을 복사해 SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY 를 입력하세요. " +
+      "이 값들은 실행 시점에 읽히므로, 배포된 이미지에서는 다시 빌드하지 않고 바꿀 수 있습니다.",
   ],
   ["개발 서버를 다시 시작합니다.", "npm run dev"],
 ] as const;

@@ -6,7 +6,14 @@ import { isSupabaseConfigured, supabaseAnonKey, supabaseUrl } from "./env";
 /** Routes a signed-out visitor may see. */
 const PUBLIC_PATHS = ["/", "/login", "/signup", "/auth", "/setup"];
 
+/**
+ * The runtime config script. It must load before anything else, including on
+ * the sign-in page, so it can never be behind the auth redirect.
+ */
+const PUBLIC_FILES = ["/tutory-env.js"];
+
 function isPublic(pathname: string): boolean {
+  if (PUBLIC_FILES.includes(pathname)) return true;
   return PUBLIC_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`));
 }
 

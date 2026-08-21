@@ -1,30 +1,35 @@
+import { publicConfig } from "@/lib/supabase/env";
+
+const DEFAULT_STUN = "stun:stun.l.google.com:19302,stun:stun1.l.google.com:19302";
+
 /**
- * ICE configuration.
+ * ICE configuration, read from the runtime config so a TURN relay can be added
+ * to a running deployment without rebuilding the image.
  *
  * STUN alone is enough for most home networks. Symmetric NATs and strict
- * corporate firewalls need a TURN relay — set NEXT_PUBLIC_TURN_URL and its
- * credentials to add one. Without TURN, roughly 10-15% of calls fail to
- * connect; `connectionState` surfaces that to the user rather than hanging.
+ * corporate firewalls need a TURN relay; without one, roughly 10-15% of calls
+ * fail to connect, and `connectionState` surfaces that rather than hanging.
  */
 export function iceServers(): RTCIceServer[] {
-  const stun = (process.env.NEXT_PUBLIC_STUN_URLS ?? "stun:stun.l.google.com:19302,stun:stun1.l.google.com:19302")
+  const config = publicConfig();
+
+  const stun = (config.stunUrls || DEFAULT_STUN)
     .split(",")
     .map((s) => s.trim())
     .filter(Boolean);
 
   const servers: RTCIceServer[] = [{ urls: stun }];
 
-  const turnUrl = process.env.NEXT_PUBLIC_TURN_URL;
-  if (turnUrl) {
+  if (config.turnUrl) {
     servers.push({
-      urls: turnUrl.split(",").map((s) => s.trim()),
-      username: process.env.NEXT_PUBLIC_TURN_USERNAME,
-      credential: process.env.NEXT_PUBLIC_TURN_CREDENTIAL,
+      urls: config.turnUrl.split(",").map((s) => s.trim()).filter(Boolean),
+      username: config.turnUsername || undefined,
+      credential: config.turnCredential || undefined,
     });
   }
   return servers;
 }
 
 export function hasTurn(): boolean {
-  return Boolean(process.env.NEXT_PUBLIC_TURN_URL);
+  return Boolean(publicConfig().turnUrl);
 }

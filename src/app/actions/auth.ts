@@ -6,6 +6,7 @@ import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { fail, ok, type ActionResult } from "@/lib/action-result";
 import { COMMON_TIMEZONES } from "@/lib/time";
+import { supabaseUrl } from "@/lib/supabase/env";
 
 const emailSchema = z.string().trim().toLowerCase().email("올바른 이메일 주소를 입력해 주세요.");
 const passwordSchema = z
@@ -139,7 +140,7 @@ export async function setAvatarAction(publicUrl: string | null): Promise<ActionR
   if (!user) return fail("NOT_AUTHORIZED", "로그인이 필요합니다.");
 
   if (publicUrl !== null) {
-    const expectedPrefix = `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/avatars/${user.id}/`;
+    const expectedPrefix = `${supabaseUrl()}/storage/v1/object/public/avatars/${user.id}/`;
     if (!publicUrl.startsWith(expectedPrefix)) {
       return fail("INVALID_INPUT", "허용되지 않은 이미지 주소입니다.");
     }
