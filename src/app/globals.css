@@ -1,0 +1,97 @@
+@import "tailwindcss";
+
+@theme {
+  --color-brand-50: #eefdf6;
+  --color-brand-100: #d5fae8;
+  --color-brand-200: #aef3d3;
+  --color-brand-300: #75e7b6;
+  --color-brand-400: #35d292;
+  --color-brand-500: #0fb87a;
+  --color-brand-600: #039463;
+  --color-brand-700: #037652;
+  --color-brand-800: #065d42;
+  --color-brand-900: #064c38;
+  --color-brand-950: #012b20;
+
+  --color-ink-50: #f7f8f8;
+  --color-ink-100: #eeeff1;
+  --color-ink-200: #d9dbe0;
+  --color-ink-300: #b7bcc4;
+  --color-ink-400: #8e96a3;
+  --color-ink-500: #6f7888;
+  --color-ink-600: #59606f;
+  --color-ink-700: #494e5a;
+  --color-ink-800: #3f434c;
+  --color-ink-900: #383b42;
+  --color-ink-950: #25272c;
+
+  --font-sans: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont,
+    "Segoe UI", Roboto, "Helvetica Neue", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+
+  --radius-card: 1rem;
+}
+
+:root {
+  --bg: #ffffff;
+  --surface: #ffffff;
+  --surface-muted: #f7f8f8;
+  --border: #e6e8ec;
+  --text: #25272c;
+  --text-muted: #6f7888;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #101215;
+    --surface: #171a1f;
+    --surface-muted: #1d2128;
+    --border: #2a2f38;
+    --text: #eceef1;
+    --text-muted: #9aa2b1;
+  }
+}
+
+html {
+  color-scheme: light dark;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  -webkit-font-smoothing: antialiased;
+}
+
+@layer utilities {
+  .surface {
+    background: var(--surface);
+    border-color: var(--border);
+  }
+  .surface-muted {
+    background: var(--surface-muted);
+  }
+  .text-muted {
+    color: var(--text-muted);
+  }
+  .border-app {
+    border-color: var(--border);
+  }
+  /* Hides a scrollbar without disabling the scroll itself. */
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+}
+
+/* The classroom is a dark room regardless of the OS theme. */
+.room-shell {
+  --surface: #17191d;
+  --surface-muted: #1e2126;
+  --border: #2c3138;
+  --text: #f2f4f7;
+  --text-muted: #98a1b0;
+  background: #0c0e11;
+  color: var(--text);
+}

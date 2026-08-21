@@ -12,10 +12,13 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "sim": "tsx simulation/run.ts",
-    "verify": "npm run typecheck && npm run test && npm run sim"
+    "verify": "npm run typecheck && npm run lint && npm run test && npm run sim",
+    "db:apply": "./supabase/local/apply.sh tutory_test",
+    "db:test": "./supabase/local/apply.sh tutory_test && psql -h ${PGHOST:-/tmp} -p ${PGPORT:-55432} -U postgres -d tutory_test -v ON_ERROR_STOP=1 -f supabase/local/test_flow.sql",
+    "db:types": "python3 scripts/gen-db-types.py > src/lib/supabase/database.types.ts"
   },
   "dependencies": {
-    "@supabase/ssr": "^0.5.2",
+    "@supabase/ssr": "^0.12.4",
     "@supabase/supabase-js": "^2.47.10",
     "clsx": "^2.1.1",
     "date-fns": "^4.1.0",
@@ -33,6 +36,7 @@
     "@types/react-dom": "^19.0.3",
     "eslint": "^9.18.0",
     "eslint-config-next": "^15.5.23",
+    "supabase": "^2.115.0",
     "tailwindcss": "^4.0.0",
     "tsx": "^4.19.2",
     "typescript": "^5.7.3",
