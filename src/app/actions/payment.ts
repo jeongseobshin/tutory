@@ -151,12 +151,21 @@ export async function confirmTopupAction(
   return ok({ minutes: order.minutes });
 }
 
+/**
+ * Best-effort: marks an order failed so it stops showing as pending. If this
+ * itself fails there is nothing useful to tell the user — they already have the
+ * real error — and the order simply stays pending for a retry to resolve.
+ */
 async function failOrder(orderId: string, reason: string): Promise<void> {
   try {
     const admin = createAdminClient();
-    await admin.rpc("fail_topup_order", { p_order_id: orderId, p_reason: reason.slice(0, 500) });
+    const { error } = await admin.rpc("fail_topup_order", {
+      p_order_id: orderId,
+      p_reason: reason.slice(0, 500),
+    });
+    if (error) return;
   } catch {
-    // The order stays pending; the sweep job or a retry will resolve it.
+    return;
   }
 }
 

@@ -4,16 +4,10 @@ import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { replaceAvailabilityAction } from "@/app/actions/teacher";
 import { Alert, Button } from "@/components/ui";
-import { WEEKDAY_LABELS_KO, localSlotToUtc, minuteLabel, utcSlotToLocal } from "@/lib/time";
+import { WEEKDAY_LABELS_KO, minuteLabel } from "@/lib/time";
 import { LESSON_STEP_MINUTES, type AvailabilityWindow } from "@/lib/domain";
+import { SLOTS_PER_DAY, cellKey, cellsToWindows, windowsToCells } from "@/lib/availability";
 import { cn } from "@/lib/cn";
-
-const SLOTS_PER_DAY = (24 * 60) / LESSON_STEP_MINUTES;
-
-/** Key for a half-hour cell on the teacher's local calendar. */
-function cellKey(weekday: number, minute: number) {
-  return `${weekday}:${minute}`;
-}
 
 /**
  * A 7 x 48 grid of half-hour cells in the teacher's own timezone. On save each
@@ -29,16 +23,7 @@ export function AvailabilityEditor({
 }) {
   const router = useRouter();
 
-  const initialCells = useMemo(() => {
-    const cells = new Set<string>();
-    for (const window of initial) {
-      for (let m = window.startMinute; m < window.endMinute; m += LESSON_STEP_MINUTES) {
-        const local = utcSlotToLocal(window.weekday, m % 1440, timezone);
-        cells.add(cellKey(local.weekday, local.minute));
-      }
-    }
-    return cells;
-  }, [initial, timezone]);
+  const initialCells = useMemo(() => windowsToCells(initial, timezone), [initial, timezone]);
 
   const [cells, setCells] = useState<Set<string>>(initialCells);
   const [dragValue, setDragValue] = useState<boolean | null>(null);
@@ -67,27 +52,7 @@ export function AvailabilityEditor({
     setError(null);
     setSaved(false);
 
-    // Convert every local cell to UTC, then merge runs into windows.
-    const utcCells = new Set<string>();
-    for (const key of cells) {
-      const [weekday, minute] = key.split(":").map(Number);
-      const utc = localSlotToUtc(weekday!, minute!, timezone);
-      utcCells.add(cellKey(utc.weekday, utc.startMinute));
-    }
-
-    const windows: { weekday: number; startMinute: number; endMinute: number }[] = [];
-    for (let weekday = 0; weekday < 7; weekday += 1) {
-      let runStart: number | null = null;
-      for (let slot = 0; slot <= SLOTS_PER_DAY; slot += 1) {
-        const minute = slot * LESSON_STEP_MINUTES;
-        const on = slot < SLOTS_PER_DAY && utcCells.has(cellKey(weekday, minute));
-        if (on && runStart === null) runStart = minute;
-        if (!on && runStart !== null) {
-          windows.push({ weekday, startMinute: runStart, endMinute: minute });
-          runStart = null;
-        }
-      }
-    }
+    const windows = cellsToWindows(cells, timezone);
 
     start(async () => {
       const result = await replaceAvailabilityAction(windows);

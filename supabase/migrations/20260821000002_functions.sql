@@ -87,7 +87,8 @@ begin
 
   if v_role = 'teacher' then
     insert into teacher_profiles (id) values (new.id) on conflict (id) do nothing;
-  else
+  elsif v_role = 'student' then
+    -- Only students hold lesson credit; the master settles, it does not buy.
     insert into wallets (student_id) values (new.id) on conflict (student_id) do nothing;
   end if;
 

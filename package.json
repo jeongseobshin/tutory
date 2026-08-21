@@ -12,10 +12,13 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "sim": "tsx simulation/run.ts",
-    "verify": "npm run typecheck && npm run lint && npm run test && npm run sim",
+    "verify": "npm run typecheck && npm run lint && npm run test && npm run build && npm run audit",
     "db:apply": "./supabase/local/apply.sh tutory_test",
     "db:test": "./supabase/local/apply.sh tutory_test && psql -h ${PGHOST:-/tmp} -p ${PGPORT:-55432} -U postgres -d tutory_test -v ON_ERROR_STOP=1 -f supabase/local/test_flow.sql",
-    "db:types": "python3 scripts/gen-db-types.py > src/lib/supabase/database.types.ts"
+    "db:types": "python3 scripts/gen-db-types.py > src/lib/supabase/database.types.ts",
+    "audit": "tsx simulation/audit.ts",
+    "verify:db": "npm run db:sim && npm run sim",
+    "db:sim": "./supabase/local/apply.sh tutory_sim"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.4",
@@ -32,10 +35,12 @@
   "devDependencies": {
     "@tailwindcss/postcss": "^4.0.0",
     "@types/node": "^22.10.7",
+    "@types/pg": "^8.23.1",
     "@types/react": "^19.0.7",
     "@types/react-dom": "^19.0.3",
     "eslint": "^9.18.0",
     "eslint-config-next": "^15.5.23",
+    "pg": "^8.23.0",
     "supabase": "^2.115.0",
     "tailwindcss": "^4.0.0",
     "tsx": "^4.19.2",
