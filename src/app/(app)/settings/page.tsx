@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { requireViewer } from "@/lib/auth";
 import { Card, CardBody, CardHeader } from "@/components/ui";
 import { SettingsForm } from "@/components/SettingsForm";
+import { AvatarUploader } from "@/components/AvatarUploader";
 
 export const metadata: Metadata = { title: "계정 설정" };
 export const dynamic = "force-dynamic";
@@ -19,6 +20,17 @@ export default async function SettingsPage() {
           {viewer.email} · {ROLE_LABELS[viewer.profile.role]} 계정
         </p>
       </header>
+
+      <Card>
+        <CardHeader title="프로필 사진" />
+        <CardBody>
+          <AvatarUploader
+            userId={viewer.id}
+            name={viewer.profile.full_name}
+            avatarUrl={viewer.profile.avatar_url}
+          />
+        </CardBody>
+      </Card>
 
       <Card>
         <CardHeader title="프로필" />

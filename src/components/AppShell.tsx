@@ -7,6 +7,7 @@ import { cn } from "@/lib/cn";
 import { Avatar } from "@/components/ui";
 import { signOutAction } from "@/app/actions/auth";
 import { NotificationBell } from "@/components/NotificationBell";
+import { NextLessonBanner, type NextLesson } from "@/components/NextLessonBanner";
 import type { Role } from "@/lib/domain";
 import { formatMinutes } from "@/lib/domain";
 
@@ -43,6 +44,8 @@ export function AppShell({
   avatar,
   balanceMinutes,
   userId,
+  timezone,
+  nextLesson,
   children,
 }: {
   role: Role;
@@ -50,6 +53,8 @@ export function AppShell({
   avatar: string | null;
   balanceMinutes: number | null;
   userId: string;
+  timezone: string;
+  nextLesson: NextLesson | null;
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
@@ -60,6 +65,14 @@ export function AppShell({
 
   return (
     <div className="min-h-dvh">
+      {nextLesson && role !== "master" ? (
+        <NextLessonBanner
+          lesson={nextLesson}
+          timezone={timezone}
+          role={role === "teacher" ? "teacher" : "student"}
+        />
+      ) : null}
+
       <header className="sticky top-0 z-40 border-b border-app surface/95 backdrop-blur">
         <div className="mx-auto flex h-14 max-w-6xl items-center gap-4 px-4">
           <Link

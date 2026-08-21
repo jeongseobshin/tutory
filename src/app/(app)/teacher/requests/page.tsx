@@ -5,7 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { Alert, Avatar, Card, CardBody, EmptyState, LinkButton } from "@/components/ui";
 import { RequestStatusBadge } from "@/components/lessons/StatusBadge";
 import { RequestActions } from "@/components/booking/RequestActions";
-import { formatMinutes, minutesToKrw, payoutKrw } from "@/lib/domain";
+import { formatMinutes, minutesToKrw, payoutKrw, type AvailabilityWindow } from "@/lib/domain";
 import { WEEKDAY_LABELS_KO, formatDate, formatRelative, minuteLabel, utcSlotToLocal } from "@/lib/time";
 import { formatKrw } from "@/lib/domain";
 
@@ -24,11 +24,20 @@ export default async function TeacherRequestsPage() {
       .eq("teacher_id", viewer.id)
       .order("created_at", { ascending: false })
       .limit(60),
-    supabase.from("teacher_availability").select("id").eq("teacher_id", viewer.id).limit(1),
+    supabase.from("teacher_availability").select("*").eq("teacher_id", viewer.id),
   ]);
 
-  const pending = (requests ?? []).filter((r) => r.status === "pending" || r.status === "countered");
-  const answered = (requests ?? []).filter((r) => r.status !== "pending" && r.status !== "countered");
+  const pending = (requests ?? []).filter((r) => r.status === "pending");
+  // A counter-offer sits with the student, so it is shown as awaiting them.
+  const awaitingStudent = (requests ?? []).filter((r) => r.status === "countered");
+  const answered = (requests ?? []).filter(
+    (r) => r.status !== "pending" && r.status !== "countered",
+  );
+  const windows: AvailabilityWindow[] = (availability ?? []).map((row) => ({
+    weekday: row.weekday,
+    startMinute: row.start_minute,
+    endMinute: row.end_minute,
+  }));
   const rate = viewer.teacher?.payout_krw_per_hour ?? 18000;
 
   return (
@@ -116,13 +125,46 @@ export default async function TeacherRequestsPage() {
                     </p>
                   </div>
 
-                  <RequestActions requestId={request.id} />
+                  <RequestActions
+                    requestId={request.id}
+                    availability={windows}
+                    timezone={zone}
+                    initialDuration={request.duration_minutes}
+                    initialWeeks={request.weeks}
+                    initialStartDate={request.start_date}
+                    initialSlots={slots}
+                  />
                 </CardBody>
               </Card>
             );
           })
         )}
       </section>
+
+      {awaitingStudent.length > 0 ? (
+        <section className="space-y-3">
+          <h2 className="text-lg font-bold">학생 응답 대기 {awaitingStudent.length}건</h2>
+          {awaitingStudent.map((request) => {
+            const student = request.profiles as unknown as { full_name: string } | null;
+            const slots = (request.slots as { weekday: number; startMinute: number }[]) ?? [];
+            return (
+              <Card key={request.id}>
+                <CardBody className="flex flex-wrap items-center gap-3 p-4">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-medium">{student?.full_name ?? "학생"}</p>
+                    <p className="text-xs text-muted">
+                      내가 제안한 일정 · 주 {slots.length}회 ·{" "}
+                      {formatMinutes(request.duration_minutes)} · {request.weeks}주 · 응답 기한{" "}
+                      {formatRelative(request.expires_at)}
+                    </p>
+                  </div>
+                  <RequestStatusBadge status={request.status} />
+                </CardBody>
+              </Card>
+            );
+          })}
+        </section>
+      ) : null}
 
       {answered.length > 0 ? (
         <section className="space-y-3">

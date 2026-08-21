@@ -4,9 +4,13 @@ import { requireRole } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { Avatar, Card, CardBody, EmptyState, LinkButton } from "@/components/ui";
 import { LessonStatusBadge, RequestStatusBadge } from "@/components/lessons/StatusBadge";
-import { CancelLessonButton, WithdrawRequestButton } from "@/components/lessons/LessonActions";
+import {
+  CancelLessonButton,
+  CounterOfferActions,
+  WithdrawRequestButton,
+} from "@/components/lessons/LessonActions";
 import { StartLessonButton } from "@/components/booking/StartLessonButton";
-import { formatMinutes } from "@/lib/domain";
+import { availableMinutes, formatMinutes } from "@/lib/domain";
 import { WEEKDAY_LABELS_KO, formatRelative, formatWeekdayTime, minuteLabel, utcSlotToLocal } from "@/lib/time";
 import { cn } from "@/lib/cn";
 
@@ -38,7 +42,8 @@ export default async function LessonsPage({
   const zone = viewer.profile.timezone;
   const nowIso = new Date().toISOString();
 
-  const [{ data: upcoming }, { data: requests }, { data: past }] = await Promise.all([
+  const [{ data: upcoming }, { data: requests }, { data: past }, { data: wallet }] =
+    await Promise.all([
     supabase
       .from("lessons")
       .select("*, profiles!lessons_teacher_id_fkey(full_name, avatar_url)")
@@ -59,7 +64,15 @@ export default async function LessonsPage({
       .lt("starts_at", nowIso)
       .order("starts_at", { ascending: false })
       .limit(120),
-  ]);
+      supabase.from("wallets").select("*").eq("student_id", viewer.id).maybeSingle(),
+    ]);
+
+  const spendable = wallet
+    ? availableMinutes({
+        balanceMinutes: wallet.balance_minutes,
+        reservedMinutes: wallet.reserved_minutes,
+      })
+    : 0;
 
   // Grouped by teacher so a student can revisit everything one tutor covered.
   const byTeacher = new Map<string, { teacher: TeacherLite; lessons: NonNullable<typeof past> }>();
@@ -95,7 +108,8 @@ export default async function LessonsPage({
             )}
           >
             {t.label}
-            {t.key === "requests" && (requests ?? []).some((r) => r.status === "pending") ? (
+            {t.key === "requests" &&
+            (requests ?? []).some((r) => r.status === "pending" || r.status === "countered") ? (
               <span className="ml-1.5 inline-block h-1.5 w-1.5 rounded-full bg-amber-500" />
             ) : null}
           </Link>
@@ -207,13 +221,25 @@ export default async function LessonsPage({
                           선생님: {request.teacher_note}
                         </p>
                       ) : null}
+                      {request.status === "countered" ? (
+                        <p className="mt-1.5 text-xs text-brand-600 dark:text-brand-400">
+                          선생님이 위 시간을 대신 제안했습니다. 수락하면{" "}
+                          {formatMinutes(request.total_minutes)}이 차감됩니다.
+                        </p>
+                      ) : null}
                       {request.status === "pending" ? (
                         <p className="mt-1.5 text-xs text-muted">
                           응답 기한 {formatRelative(request.expires_at)}
                         </p>
                       ) : null}
                     </div>
-                    {request.status === "pending" || request.status === "countered" ? (
+                    {request.status === "countered" ? (
+                      <CounterOfferActions
+                        requestId={request.id}
+                        totalMinutes={request.total_minutes}
+                        availableMinutes={spendable}
+                      />
+                    ) : request.status === "pending" ? (
                       <WithdrawRequestButton requestId={request.id} />
                     ) : null}
                   </CardBody>

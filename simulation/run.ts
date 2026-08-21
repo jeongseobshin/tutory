@@ -20,6 +20,8 @@ import {
 import {
   actAccountDeletion,
   actChatRules,
+  actCounterOffers,
+  actCreditAdjustment,
   actMasterOversight,
   actMultipleTeachers,
   actNotifications,
@@ -68,6 +70,8 @@ async function main() {
   acts.push(["채팅·첨부: 접근 규칙", () => actChatRules(sim, cast)]);
   acts.push(["알림: 전달 대상", () => actNotifications(sim, cast)]);
   acts.push(["학생: 여러 선생님 동시 수강", () => actMultipleTeachers(sim, cast)]);
+  acts.push(["선생님: 대안 시간 제안", () => actCounterOffers(sim, cast)]);
+  acts.push(["관리자: 수업시간 조정", () => actCreditAdjustment(sim, cast)]);
   acts.push(["정산: 기간 경계", () => actSettlementBoundaries(sim, cast)]);
   acts.push(["관리자: 전체 조회 권한", () => actMasterOversight(sim, cast)]);
   acts.push(["계정 삭제: 잔여 데이터", () => actAccountDeletion(sim)]);

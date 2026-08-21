@@ -34,6 +34,7 @@ export interface Database {
           expires_at: string;
           responded_at: string | null;
           created_at: string;
+          credit_held: boolean;
         };
         Insert: {
           id?: string;
@@ -52,6 +53,7 @@ export interface Database {
           expires_at: string;
           responded_at?: string | null;
           created_at?: string;
+          credit_held?: boolean;
         };
         Update: {
           id?: string;
@@ -70,6 +72,7 @@ export interface Database {
           expires_at?: string;
           responded_at?: string | null;
           created_at?: string;
+          credit_held?: boolean;
         };
         Relationships: [
           {
@@ -978,10 +981,12 @@ export interface Database {
     };
     Views: { [_ in never]: never };
     Functions: {
+      adjust_student_credit: { Args: { p_student: string; p_delta_minutes: number; p_memo: string }; Returns: Database["public"]["Tables"]["wallets"]["Row"] };
       app_role: { Args: { p_user?: string }; Returns: Database["public"]["Enums"]["user_role"] };
       can_access_lesson: { Args: { p_lesson: string; p_user?: string }; Returns: boolean };
       cancel_lesson: { Args: { p_lesson_id: string; p_reason?: string }; Returns: Database["public"]["Tables"]["lessons"]["Row"] };
       confirm_topup_order: { Args: { p_order_id: string; p_provider_payment_key?: string; p_receipt_url?: string; p_raw?: Json }; Returns: Database["public"]["Tables"]["payment_orders"]["Row"] };
+      counter_booking_request: { Args: { p_request_id: string; p_duration_minutes: number; p_weeks: number; p_start_date: string; p_slots: Json; p_note?: string }; Returns: Database["public"]["Tables"]["booking_requests"]["Row"] };
       create_topup_order: { Args: { p_hours: number; p_method: Database["public"]["Enums"]["payment_method"]; p_idempotency_key: string; p_provider?: string }; Returns: Database["public"]["Tables"]["payment_orders"]["Row"] };
       end_lesson: { Args: { p_lesson_id: string }; Returns: Database["public"]["Tables"]["lessons"]["Row"] };
       expand_weekly_plan: { Args: { p_start_date: string; p_slots: Json; p_weeks: number }; Returns: { starts_at: string }[] };
@@ -995,6 +1000,7 @@ export interface Database {
       mark_no_show: { Args: { p_lesson_id: string }; Returns: Database["public"]["Tables"]["lessons"]["Row"] };
       purge_stale_signals: { Args: Record<string, never>; Returns: number };
       respond_to_booking_request: { Args: { p_request_id: string; p_accept: boolean; p_note?: string }; Returns: Database["public"]["Tables"]["booking_requests"]["Row"] };
+      respond_to_counter_offer: { Args: { p_request_id: string; p_accept: boolean; p_note?: string }; Returns: Database["public"]["Tables"]["booking_requests"]["Row"] };
       set_payout_status: { Args: { p_payout_id: string; p_status: Database["public"]["Enums"]["payout_status"] }; Returns: Database["public"]["Tables"]["payouts"]["Row"] };
       start_lesson: { Args: { p_lesson_id: string }; Returns: Database["public"]["Tables"]["lessons"]["Row"] };
       submit_booking_request: { Args: { p_teacher_id: string; p_duration_minutes: number; p_weeks: number; p_start_date: string; p_slots: Json; p_note?: string }; Returns: Database["public"]["Tables"]["booking_requests"]["Row"] };

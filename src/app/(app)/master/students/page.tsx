@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { requireRole } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { Avatar, Card, EmptyState, Stat } from "@/components/ui";
+import { CreditAdjuster } from "@/components/master/CreditAdjuster";
 import { MINUTES_PER_HOUR, formatKrw, formatMinutes } from "@/lib/domain";
 
 export const metadata: Metadata = { title: "학생 관리" };
@@ -72,6 +73,7 @@ export default async function MasterStudentsPage() {
                   <th className="px-5 py-2.5 font-medium">잔여</th>
                   <th className="px-5 py-2.5 font-medium">예약 중</th>
                   <th className="px-5 py-2.5 text-right font-medium">누적 결제</th>
+                  <th className="px-5 py-2.5 text-right font-medium">조정</th>
                 </tr>
               </thead>
               <tbody>
@@ -90,6 +92,9 @@ export default async function MasterStudentsPage() {
                       <td className="px-5 py-3">{formatMinutes(wallet?.reserved_minutes ?? 0)}</td>
                       <td className="px-5 py-3 text-right">
                         {formatKrw(spendFor.get(student.id) ?? 0)}
+                      </td>
+                      <td className="px-5 py-3 text-right">
+                        <CreditAdjuster studentId={student.id} name={student.full_name} />
                       </td>
                     </tr>
                   );

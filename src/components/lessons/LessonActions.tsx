@@ -3,7 +3,8 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { cancelLessonAction, markNoShowAction } from "@/app/actions/lesson";
-import { withdrawBookingAction } from "@/app/actions/booking";
+import Link from "next/link";
+import { respondToCounterAction, withdrawBookingAction } from "@/app/actions/booking";
 import { Alert, Button, Textarea } from "@/components/ui";
 import { cancellationOutcome, formatMinutes } from "@/lib/domain";
 
@@ -137,6 +138,85 @@ export function MarkNoShowButton({ lessonId }: { lessonId: string }) {
         {pending ? "처리 중…" : "학생 노쇼 처리"}
       </Button>
       {error ? <p className="mt-1 text-xs text-red-600 dark:text-red-400">{error}</p> : null}
+    </div>
+  );
+}
+
+export function CounterOfferActions({
+  requestId,
+  totalMinutes,
+  availableMinutes: available,
+}: {
+  requestId: string;
+  totalMinutes: number;
+  availableMinutes: number;
+}) {
+  const router = useRouter();
+  const [note, setNote] = useState("");
+  const [declining, setDeclining] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+
+  const shortfall = Math.max(0, totalMinutes - available);
+
+  function respond(accept: boolean) {
+    setError(null);
+    start(async () => {
+      const result = await respondToCounterAction(requestId, accept, note);
+      if (!result.ok) {
+        setError(result.message);
+        return;
+      }
+      router.refresh();
+    });
+  }
+
+  return (
+    <div className="w-full space-y-2 sm:w-56">
+      {error ? <Alert tone="error">{error}</Alert> : null}
+
+      {shortfall > 0 ? (
+        <Alert tone="warn">
+          수락하려면 {formatMinutes(shortfall)}이 더 필요합니다.{" "}
+          <Link href="/wallet" className="font-semibold underline">
+            충전하기 →
+          </Link>
+        </Alert>
+      ) : null}
+
+      {declining ? (
+        <>
+          <Textarea
+            rows={2}
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            placeholder="거절 사유 (선택)"
+            className="text-sm"
+          />
+          <div className="flex gap-2">
+            <Button variant="danger" size="sm" disabled={pending} onClick={() => respond(false)}>
+              {pending ? "처리 중…" : "거절하기"}
+            </Button>
+            <Button variant="ghost" size="sm" onClick={() => setDeclining(false)}>
+              돌아가기
+            </Button>
+          </div>
+        </>
+      ) : (
+        <div className="flex gap-2">
+          <Button
+            size="sm"
+            className="flex-1"
+            disabled={pending || shortfall > 0}
+            onClick={() => respond(true)}
+          >
+            {pending ? "처리 중…" : "이 시간으로 수락"}
+          </Button>
+          <Button variant="secondary" size="sm" onClick={() => setDeclining(true)}>
+            거절
+          </Button>
+        </div>
+      )}
     </div>
   );
 }

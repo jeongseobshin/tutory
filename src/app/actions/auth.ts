@@ -125,3 +125,33 @@ export async function updateProfileAction(formData: FormData): Promise<ActionRes
   revalidatePath("/", "layout");
   return ok(undefined);
 }
+
+/**
+ * Records the avatar the browser just uploaded to the `avatars` bucket.
+ * The URL must point at that bucket, so a caller cannot make the app render an
+ * arbitrary remote image as someone's profile picture.
+ */
+export async function setAvatarAction(publicUrl: string | null): Promise<ActionResult<undefined>> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return fail("NOT_AUTHORIZED", "로그인이 필요합니다.");
+
+  if (publicUrl !== null) {
+    const expectedPrefix = `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/avatars/${user.id}/`;
+    if (!publicUrl.startsWith(expectedPrefix)) {
+      return fail("INVALID_INPUT", "허용되지 않은 이미지 주소입니다.");
+    }
+  }
+
+  const { error } = await supabase
+    .from("profiles")
+    .update({ avatar_url: publicUrl })
+    .eq("id", user.id);
+  if (error) return fail("UPDATE_FAILED", error.message);
+
+  revalidatePath("/settings");
+  revalidatePath("/", "layout");
+  return ok(undefined);
+}

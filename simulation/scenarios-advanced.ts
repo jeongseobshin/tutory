@@ -49,8 +49,8 @@ export async function actRaces(sim: Sim, cast: Cast): Promise<void> {
   const [smuggled] = await sim.admin<{ id: string }>(
     `insert into booking_requests
        (student_id, teacher_id, duration_minutes, weeks, start_date, slots,
-        total_minutes, proposed_by, expires_at)
-     values ($1, $2, 30, 1, $3, $4::jsonb, 30, $1, now() + interval '1 day')
+        total_minutes, proposed_by, expires_at, credit_held)
+     values ($1, $2, 30, 1, $3, $4::jsonb, 30, $1, now() + interval '1 day', true)
      returning id`,
     [minho.id, emma.id, startDate, slot],
   );
@@ -522,4 +522,273 @@ export async function actAccountDeletion(sim: Sim): Promise<void> {
     [doomed.id],
   );
   sim.equals(leftovers[0]?.n, "0", "계정을 지우면 지갑·원장·결제 기록이 함께 정리된다");
+}
+
+// ---------------------------------------------------------------------------
+// Counter-offers: the teacher proposes an alternative instead of declining
+// ---------------------------------------------------------------------------
+export async function actCounterOffers(sim: Sim, cast: Cast): Promise<void> {
+  const { emma, liam, jisoo, yuna } = cast;
+
+  const [order] = await sim.as<{ id: string }>(
+    jisoo,
+    "select * from create_topup_order(5, 'card', 'counter-jisoo')",
+  );
+  await sim.admin("select confirm_topup_order($1, null, null, null)", [order!.id]);
+  const opening = await sim.wallet(jisoo.id);
+
+  const wanted = nextWeekday(3, 45);
+  const [request] = await sim.as<{ id: string; total_minutes: number }>(
+    jisoo,
+    "select * from submit_booking_request($1, 60, 2, $2, $3::jsonb, $4)",
+    [emma.id, wanted, JSON.stringify([{ weekday: 3, startMinute: 30 }]), "수요일 오전이면 좋겠어요"],
+  );
+  const held = await sim.wallet(jisoo.id);
+  sim.equals(held.reserved_minutes, 120, "제안 전에는 학생 시간이 예약되어 있다");
+
+  // Only the teacher the request is addressed to may counter it.
+  await sim.expectFailure(
+    liam,
+    "select counter_booking_request($1, 60, 2, $2, $3::jsonb, null)",
+    [request!.id, wanted, JSON.stringify([{ weekday: 3, startMinute: 150 }])],
+    "NOT_AUTHORIZED",
+    "다른 선생님은 대안을 제안할 수 없다",
+  );
+
+  // A counter-offer must obey the same schedule rules as a request.
+  await sim.expectFailure(
+    emma,
+    "select counter_booking_request($1, 45, 2, $2, $3::jsonb, null)",
+    [request!.id, wanted, JSON.stringify([{ weekday: 3, startMinute: 150 }])],
+    "INVALID_DURATION",
+    "대안도 30분 단위여야 한다",
+  );
+
+  const [counter] = await sim.as<{ id: string; status: string; total_minutes: number }>(
+    emma,
+    "select * from counter_booking_request($1, 90, 2, $2, $3::jsonb, $4)",
+    [
+      request!.id,
+      wanted,
+      JSON.stringify([{ weekday: 3, startMinute: 150 }]),
+      "그 시간은 어렵고, 30분 뒤 90분 수업은 어떠세요?",
+    ],
+  );
+  sim.equals(counter?.status, "countered", "선생님이 대안을 제안한다");
+  sim.equals(counter?.total_minutes, 180, "대안의 총 시간이 다시 계산된다");
+
+  const [originalNow] = await sim.admin<{ status: string; credit_held: boolean }>(
+    "select status, credit_held from booking_requests where id = $1",
+    [request!.id],
+  );
+  sim.equals(originalNow?.status, "declined", "원래 신청은 응답 완료로 정리된다");
+
+  const afterCounter = await sim.wallet(jisoo.id);
+  sim.equals(
+    afterCounter.reserved_minutes,
+    0,
+    "대안이 오면 학생의 예약은 일단 해제된다",
+  );
+  sim.equals(
+    afterCounter.balance_minutes,
+    opening.balance_minutes,
+    "대안 제안만으로는 잔액이 변하지 않는다",
+  );
+
+  sim.check(
+    await sim
+      .admin<{ n: string }>(
+        "select count(*) as n from notifications where user_id = $1 and kind = 'booking_countered'",
+        [jisoo.id],
+      )
+      .then((rows) => Number(rows[0]?.n) > 0),
+    "학생이 대안 제안 알림을 받는다",
+  );
+
+  // Nobody else may answer on the student's behalf.
+  await sim.expectFailure(
+    yuna,
+    "select respond_to_counter_offer($1, true, null)",
+    [counter!.id],
+    "NOT_AUTHORIZED",
+    "제3자는 대안 제안에 응답할 수 없다",
+  );
+  // Nor may the teacher accept their own proposal.
+  await sim.expectFailure(
+    emma,
+    "select respond_to_booking_request($1, true, null)",
+    [counter!.id],
+    "ILLEGAL_TRANSITION",
+    "선생님이 자기 제안을 스스로 수락할 수 없다",
+  );
+
+  const [accepted] = await sim.as<{ status: string }>(
+    jisoo,
+    "select * from respond_to_counter_offer($1, true, null)",
+    [counter!.id],
+  );
+  sim.equals(accepted?.status, "accepted", "학생이 대안을 수락한다");
+
+  const settled = await sim.wallet(jisoo.id);
+  sim.equals(
+    opening.balance_minutes - settled.balance_minutes,
+    180,
+    "수락 시점에 대안의 시간만큼 차감된다",
+  );
+  sim.equals(settled.reserved_minutes, 0, "수락 후 예약분이 남지 않는다");
+
+  const lessons = await sim.as<{ n: string }>(
+    jisoo,
+    "select count(*) as n from lessons where booking_request_id = $1",
+    [counter!.id],
+  );
+  sim.equals(lessons[0]?.n, "2", "대안 수락으로 수업 2회가 생성된다");
+
+  await sim.expectFailure(
+    jisoo,
+    "select respond_to_counter_offer($1, false, null)",
+    [counter!.id],
+    "ILLEGAL_TRANSITION",
+    "이미 수락한 대안에 다시 응답할 수 없다",
+  );
+
+  // A student who cannot afford the counter-offer is told so, and nothing moves.
+  // A fresh account, so this cannot collide with bookings from earlier acts.
+  const broke = await sim.createUser("broke@tutory.app", "빠듯한학생", "student");
+  const [smallOrder] = await sim.as<{ id: string }>(
+    broke,
+    "select * from create_topup_order(1, 'card', 'broke-1')",
+  );
+  await sim.admin("select confirm_topup_order($1, null, null, null)", [smallOrder!.id]);
+
+  const poorDate = nextWeekday(5, 45);
+  const [poorRequest] = await sim.as<{ id: string }>(
+    broke,
+    "select * from submit_booking_request($1, 30, 1, $2, $3::jsonb, null)",
+    [emma.id, poorDate, JSON.stringify([{ weekday: 5, startMinute: 30 }])],
+  );
+  const [poorCounter] = await sim.as<{ id: string }>(
+    emma,
+    "select * from counter_booking_request($1, 240, 12, $2, $3::jsonb, null)",
+    [poorRequest!.id, poorDate, JSON.stringify([{ weekday: 5, startMinute: 0 }])],
+  );
+  const beforePoor = await sim.wallet(broke.id);
+  await sim.expectFailure(
+    broke,
+    "select respond_to_counter_offer($1, true, null)",
+    [poorCounter!.id],
+    "INSUFFICIENT_CREDIT",
+    "잔액이 부족하면 대안을 수락할 수 없다",
+  );
+  const afterPoor = await sim.wallet(broke.id);
+  sim.equals(afterPoor, beforePoor, "수락 실패는 지갑을 건드리지 않는다");
+
+  // Declining a counter-offer closes it without touching credit.
+  await sim.as(broke, "select respond_to_counter_offer($1, false, $2)", [
+    poorCounter!.id,
+    "시간이 너무 길어요",
+  ]);
+  const [declined] = await sim.admin<{ status: string }>(
+    "select status from booking_requests where id = $1",
+    [poorCounter!.id],
+  );
+  sim.equals(declined?.status, "declined", "학생이 대안을 거절한다");
+  const afterDecline = await sim.wallet(broke.id);
+  sim.equals(afterDecline, beforePoor, "대안 거절도 지갑을 건드리지 않는다");
+
+  // An expired counter-offer holds nothing, so the sweep must not double-release.
+  const staleDate = nextWeekday(5, 60);
+  const [stale] = await sim.as<{ id: string }>(
+    broke,
+    "select * from submit_booking_request($1, 30, 1, $2, $3::jsonb, null)",
+    [emma.id, staleDate, JSON.stringify([{ weekday: 5, startMinute: 30 }])],
+  );
+  const [staleCounter] = await sim.as<{ id: string }>(
+    emma,
+    "select * from counter_booking_request($1, 30, 1, $2, $3::jsonb, null)",
+    [stale!.id, staleDate, JSON.stringify([{ weekday: 5, startMinute: 60 }])],
+  );
+  const beforeSweep = await sim.wallet(broke.id);
+  await sim.admin("update booking_requests set expires_at = now() - interval '1 minute' where id = $1", [
+    staleCounter!.id,
+  ]);
+  await sim.admin("select expire_booking_requests()");
+  const afterSweep = await sim.wallet(broke.id);
+  sim.equals(afterSweep, beforeSweep, "예약이 없는 제안이 만료되어도 잔액이 늘지 않는다");
+}
+
+// ---------------------------------------------------------------------------
+// Master credit adjustment
+// ---------------------------------------------------------------------------
+export async function actCreditAdjustment(sim: Sim, cast: Cast): Promise<void> {
+  const { master, emma, jisoo } = cast;
+
+  const before = await sim.wallet(jisoo.id);
+
+  await sim.expectFailure(
+    jisoo,
+    "select adjust_student_credit($1, 60, $2)",
+    [jisoo.id, "셀프 충전"],
+    "NOT_AUTHORIZED",
+    "학생은 자기 수업시간을 조정할 수 없다",
+  );
+  await sim.expectFailure(
+    emma,
+    "select adjust_student_credit($1, 60, $2)",
+    [jisoo.id, "선물"],
+    "NOT_AUTHORIZED",
+    "선생님도 수업시간을 조정할 수 없다",
+  );
+  await sim.expectFailure(
+    master,
+    "select adjust_student_credit($1, 45, $2)",
+    [jisoo.id, "잘못된 단위"],
+    "INVALID_INPUT",
+    "조정은 30분 단위여야 한다",
+  );
+  await sim.expectFailure(
+    master,
+    "select adjust_student_credit($1, 60, $2)",
+    [jisoo.id, "   "],
+    "INVALID_INPUT",
+    "조정에는 사유가 필요하다",
+  );
+  await sim.expectFailure(
+    master,
+    "select adjust_student_credit($1, 60, $2)",
+    [emma.id, "선생님에게 충전"],
+    "NOT_FOUND",
+    "선생님 계정에는 수업시간을 넣을 수 없다",
+  );
+
+  await sim.as(master, "select adjust_student_credit($1, 60, $2)", [jisoo.id, "장애 보상 1시간"]);
+  const credited = await sim.wallet(jisoo.id);
+  sim.equals(
+    credited.balance_minutes - before.balance_minutes,
+    60,
+    "관리자가 보상 수업시간을 지급한다",
+  );
+
+  const [entry] = await sim.admin<{ reason: string; memo: string }>(
+    "select reason, memo from credit_ledger where student_id = $1 order by id desc limit 1",
+    [jisoo.id],
+  );
+  sim.equals(entry?.reason, "admin_adjustment", "조정 내역이 원장에 남는다");
+  sim.equals(entry?.memo, "장애 보상 1시간", "조정 사유가 원장에 남는다");
+
+  // A negative adjustment may not push the wallet below what is already held.
+  const current = await sim.wallet(jisoo.id);
+  await sim.expectFailure(
+    master,
+    "select adjust_student_credit($1, $2, $3)",
+    [jisoo.id, -(current.balance_minutes + 60), "과다 차감"],
+    "violates check constraint",
+    "잔액보다 많이 차감할 수 없다",
+  );
+  const unchanged = await sim.wallet(jisoo.id);
+  sim.equals(unchanged, current, "실패한 차감은 지갑을 건드리지 않는다");
+
+  await sim.as(master, "select adjust_student_credit($1, -30, $2)", [jisoo.id, "중복 지급 회수"]);
+  const clawed = await sim.wallet(jisoo.id);
+  sim.equals(current.balance_minutes - clawed.balance_minutes, 30, "관리자가 회수도 할 수 있다");
 }

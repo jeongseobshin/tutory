@@ -19,8 +19,8 @@ import {
   type SlotProposal,
   type Wallet,
 } from "@/lib/domain";
-import { candidateSlots, groupByLocalWeekday, type CandidateSlot } from "@/lib/booking-slots";
-import { WEEKDAY_LABELS_KO, isoDateIn, minuteLabel } from "@/lib/time";
+import { SlotPicker } from "./SlotPicker";
+import { isoDateIn } from "@/lib/time";
 import { submitBookingAction } from "@/app/actions/booking";
 import { Alert, Button, Field, Input, Textarea } from "@/components/ui";
 import { cn } from "@/lib/cn";
@@ -53,26 +53,10 @@ export function BookingForm({
   const [durationMinutes, setDuration] = useState(60);
   const [weeks, setWeeks] = useState(4);
   const [startDate, setStartDate] = useState(() => isoDateIn(1));
-  const [selected, setSelected] = useState<string[]>([]);
+  const [selectedSlots, setSelectedSlots] = useState<SlotProposal[]>([]);
   const [note, setNote] = useState("");
   const [serverError, setServerError] = useState<string | null>(null);
   const [pending, start] = useTransition();
-
-  const slots = useMemo(
-    () => candidateSlots(availability, durationMinutes, timezone),
-    [availability, durationMinutes, timezone],
-  );
-  const grouped = useMemo(() => groupByLocalWeekday(slots), [slots]);
-
-  // Selections that no longer exist after a duration change are dropped.
-  const selectedSlots: SlotProposal[] = useMemo(
-    () =>
-      selected
-        .map((key) => slots.find((s) => s.key === key))
-        .filter((s): s is CandidateSlot => Boolean(s))
-        .map((s) => ({ weekday: s.weekday, startMinute: s.startMinute })),
-    [selected, slots],
-  );
 
   const quote = useMemo(() => {
     if (selectedSlots.length === 0) return null;
@@ -102,15 +86,6 @@ export function BookingForm({
 
   const totalMinutes = selectedSlots.length * durationMinutes * weeks;
   const shortfall = Math.max(0, totalMinutes - availableMinutes(wallet));
-
-  function toggleSlot(key: string) {
-    setServerError(null);
-    setSelected((prev) => {
-      if (prev.includes(key)) return prev.filter((k) => k !== key);
-      if (prev.length >= MAX_SESSIONS_PER_WEEK) return prev;
-      return [...prev, key];
-    });
-  }
 
   function submit() {
     setServerError(null);
@@ -152,7 +127,8 @@ export function BookingForm({
               type="button"
               onClick={() => {
                 setDuration(minutes);
-                setSelected([]);
+                // A slot that no longer fits the new length must not linger.
+                setSelectedSlots([]);
               }}
               className={cn(
                 "rounded-full border px-4 py-2 text-sm font-semibold transition-colors",
@@ -176,41 +152,16 @@ export function BookingForm({
         <p className="mb-3 text-xs text-muted">
           시간은 {timezone} 기준으로 표시됩니다. 최대 주 {MAX_SESSIONS_PER_WEEK}회까지 선택할 수 있어요.
         </p>
-        <div className="space-y-3">
-          {[...grouped.entries()]
-            .sort(([a], [b]) => a - b)
-            .map(([weekday, daySlots]) => (
-              <div key={weekday} className="flex gap-3">
-                <span className="w-8 shrink-0 pt-2 text-sm font-bold text-muted">
-                  {WEEKDAY_LABELS_KO[weekday]}
-                </span>
-                <div className="flex flex-wrap gap-1.5">
-                  {daySlots.map((slot) => {
-                    const active = selected.includes(slot.key);
-                    const atLimit = !active && selected.length >= MAX_SESSIONS_PER_WEEK;
-                    return (
-                      <button
-                        key={slot.key}
-                        type="button"
-                        disabled={atLimit}
-                        onClick={() => toggleSlot(slot.key)}
-                        aria-pressed={active}
-                        className={cn(
-                          "rounded-lg border px-2.5 py-1.5 font-mono text-xs transition-colors",
-                          active
-                            ? "border-brand-600 bg-brand-600 text-white"
-                            : "border-app surface hover:border-brand-400",
-                          atLimit && "cursor-not-allowed opacity-40",
-                        )}
-                      >
-                        {minuteLabel(slot.localMinute)}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            ))}
-        </div>
+        <SlotPicker
+          availability={availability}
+          durationMinutes={durationMinutes}
+          timezone={timezone}
+          selected={selectedSlots}
+          onChange={(next) => {
+            setServerError(null);
+            setSelectedSlots(next);
+          }}
+        />
       </div>
 
       {/* 3. Duration of the arrangement */}

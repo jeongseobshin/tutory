@@ -119,3 +119,50 @@ export async function followTeacherAction(teacherId: string, follow: boolean): P
   revalidatePath(`/teachers/${teacherId}`);
   return ok(undefined);
 }
+
+const counterSchema = bookingSchema.omit({ teacherId: true }).extend({
+  requestId: z.string().uuid(),
+});
+
+/** The teacher proposes a different schedule instead of declining outright. */
+export async function counterBookingAction(
+  input: z.input<typeof counterSchema>,
+): Promise<ActionResult<Tables<"booking_requests">>> {
+  const parsed = counterSchema.safeParse(input);
+  if (!parsed.success) {
+    return fail("INVALID_INPUT", parsed.error.issues[0]?.message ?? "입력값을 확인해 주세요.");
+  }
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("counter_booking_request", {
+    p_request_id: parsed.data.requestId,
+    p_duration_minutes: parsed.data.durationMinutes,
+    p_weeks: parsed.data.weeks,
+    p_start_date: parsed.data.startDate,
+    p_slots: parsed.data.slots,
+    p_note: parsed.data.note || undefined,
+  });
+  if (error) return fromPostgrestError(error);
+
+  revalidatePath("/teacher/requests");
+  return ok(data);
+}
+
+/** The student answers the teacher's alternative. */
+export async function respondToCounterAction(
+  requestId: string,
+  accept: boolean,
+  note?: string,
+): Promise<ActionResult<Tables<"booking_requests">>> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("respond_to_counter_offer", {
+    p_request_id: requestId,
+    p_accept: accept,
+    p_note: note?.trim() || undefined,
+  });
+  if (error) return fromPostgrestError(error);
+
+  revalidatePath("/lessons");
+  revalidatePath("/wallet");
+  return ok(data);
+}

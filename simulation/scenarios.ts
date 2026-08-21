@@ -1,7 +1,5 @@
 import { Sim, nextWeekday, type Actor } from "./harness";
 
-const HOUR = 60;
-
 /** Slots are stored in UTC; 01:00Z is 10:00 in Seoul. */
 const MON_10_KST = { weekday: 1, startMinute: 60 };
 const WED_10_KST = { weekday: 3, startMinute: 60 };

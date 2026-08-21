@@ -79,3 +79,27 @@ export async function setTeacherPublishedAction(
   revalidatePath("/teachers");
   return ok(undefined);
 }
+
+export async function adjustStudentCreditAction(
+  studentId: string,
+  deltaMinutes: number,
+  memo: string,
+): Promise<ActionResult<{ balanceMinutes: number }>> {
+  if (!Number.isInteger(deltaMinutes) || deltaMinutes === 0 || deltaMinutes % 30 !== 0) {
+    return fail("INVALID_INPUT", "조정은 30분 단위의 0이 아닌 값이어야 합니다.");
+  }
+  if (!memo.trim()) {
+    return fail("INVALID_INPUT", "조정 사유를 입력해 주세요.");
+  }
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("adjust_student_credit", {
+    p_student: studentId,
+    p_delta_minutes: deltaMinutes,
+    p_memo: memo.trim(),
+  });
+  if (error) return fromPostgrestError(error);
+
+  revalidatePath("/master/students");
+  return ok({ balanceMinutes: data.balance_minutes });
+}
