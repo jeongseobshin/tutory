@@ -205,7 +205,10 @@ for name, args, ret in q("""
     and p.prokind = 'f'
     -- Trigger functions are never callable over RPC.
     and p.prorettype <> 'trigger'::regtype
-    and has_function_privilege('authenticated', p.oid, 'execute')
+    and (
+      has_function_privilege('authenticated', p.oid, 'execute')
+      or has_function_privilege('service_role', p.oid, 'execute')
+    )
     -- Skip anything an extension brought along.
     and not exists (
       select 1 from pg_depend d

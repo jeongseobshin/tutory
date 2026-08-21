@@ -58,3 +58,35 @@ export async function setLessonTopicAction(
   revalidatePath(`/lessons/${lessonId}`);
   return ok(undefined);
 }
+
+export async function submitReviewAction(
+  lessonId: string,
+  teacherId: string,
+  rating: number,
+  comment: string,
+): Promise<ActionResult<undefined>> {
+  if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
+    return { ok: false, code: "INVALID_INPUT", message: "별점은 1~5점 사이여야 합니다." };
+  }
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { ok: false, code: "NOT_AUTHORIZED", message: "로그인이 필요합니다." };
+
+  const { error } = await supabase.from("lesson_reviews").upsert(
+    {
+      lesson_id: lessonId,
+      student_id: user.id,
+      teacher_id: teacherId,
+      rating,
+      comment: comment.trim() || null,
+    },
+    { onConflict: "lesson_id" },
+  );
+  if (error) return fromPostgrestError(error);
+
+  revalidatePath(`/lessons/${lessonId}`);
+  revalidatePath(`/teachers/${teacherId}`);
+  return ok(undefined);
+}

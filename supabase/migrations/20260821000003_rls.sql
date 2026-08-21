@@ -300,6 +300,13 @@ grant usage on sequence credit_ledger_id_seq, webrtc_signals_id_seq to authentic
 -- Wallets, the ledger, payment orders, booking requests and payouts are written
 -- only by the SECURITY DEFINER functions above.
 
+-- Server-side only: crediting a wallet must not depend on a browser session
+-- surviving the redirect back from the payment gateway.
+grant execute on function confirm_topup_order(uuid, text, text, jsonb) to service_role;
+grant execute on function fail_topup_order(uuid, text) to service_role;
+grant execute on function expire_booking_requests() to service_role;
+grant execute on function purge_stale_signals() to service_role;
+
 revoke all on function apply_credit(uuid, ledger_reason, int, int, uuid, uuid, uuid, text) from public, anon, authenticated;
 revoke all on function confirm_topup_order(uuid, text, text, jsonb) from public, anon, authenticated;
 revoke all on function fail_topup_order(uuid, text) from public, anon, authenticated;
