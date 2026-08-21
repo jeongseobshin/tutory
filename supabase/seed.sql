@@ -177,7 +177,13 @@ begin
 
     if v_week < 2 then
       insert into lesson_reviews (lesson_id, student_id, teacher_id, rating, comment)
-      values (v_lesson, v_jisoo, v_emma, 5, '교정을 바로바로 짚어주셔서 정말 도움이 됩니다.');
+      values (
+        v_lesson, v_jisoo, v_emma, 5,
+        case v_week
+          when 0 then '교정을 바로바로 짚어주셔서 정말 도움이 됩니다.'
+          else '수업 후 정리해주신 노트를 계속 다시 보게 돼요.'
+        end
+      );
     end if;
   end loop;
 
@@ -256,6 +262,14 @@ begin
      '금요일은 어려워서 토요일 오전은 어떠세요?', '/lessons?tab=requests'),
     (v_jisoo, 'lesson_completed', '수업이 종료되었습니다',
      '선생님의 피드백을 확인해 보세요.', '/lessons?tab=past');
+
+  -- The taught counter is normally maintained by end_lesson(); these rows were
+  -- inserted straight into the table, so bring it in line by hand.
+  update teacher_profiles t
+     set lessons_taught = (
+       select count(*) from lessons l where l.teacher_id = t.id and l.status = 'completed'
+     )
+   where t.id in (v_emma, v_liam);
 
   raise notice 'seed complete: master@tutory.app / emma@tutory.app / liam@tutory.app / jisoo@tutory.app / minho@tutory.app / yuna@tutory.app';
 end $$;
